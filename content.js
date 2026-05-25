@@ -1,12 +1,12 @@
-// X Article Reader — content script
+// audiofeed — content script
 // X-specific DOM injection. Defers all TTS state to TtsReader (engine.js).
 
 (function () {
   const TWEET_SELECTOR = 'article[data-testid="tweet"]';
   const TWEET_TEXT_SELECTOR = '[data-testid="tweetText"]';
   const ACTION_BAR_SELECTOR = '[role="group"]';
-  const BUTTON_CLASS = 'x-reader-btn';
-  const PANEL_CLASS = 'x-reader-panel';
+  const BUTTON_CLASS = 'audiofeed-btn';
+  const PANEL_CLASS = 'audiofeed-panel';
 
   let reader = null;
   let panel = null;
@@ -83,7 +83,7 @@
 
   function flash(message) {
     const note = document.createElement('div');
-    note.className = 'x-reader-toast';
+    note.className = 'audiofeed-toast';
     note.textContent = message;
     document.body.appendChild(note);
     setTimeout(() => note.remove(), 2500);
@@ -95,27 +95,27 @@
     panel = document.createElement('div');
     panel.className = PANEL_CLASS;
     panel.innerHTML = `
-      <div class="x-reader-header">
-        <span class="x-reader-title">🎧 Listening</span>
-        <button class="x-reader-close" aria-label="Close">✕</button>
+      <div class="audiofeed-header">
+        <span class="audiofeed-title">🎧 Listening</span>
+        <button class="audiofeed-close" aria-label="Close">✕</button>
       </div>
-      <div class="x-reader-progress"><div class="x-reader-progress-bar"></div></div>
-      <div class="x-reader-text" aria-live="polite"></div>
-      <div class="x-reader-controls">
-        <button class="x-reader-rewind" aria-label="Previous sentence" title="Previous sentence (←)">⏮</button>
-        <button class="x-reader-play" aria-label="Play or pause" title="Play / Pause (Space)">▶</button>
-        <button class="x-reader-forward" aria-label="Next sentence" title="Next sentence (→)">⏭</button>
-        <button class="x-reader-stop" aria-label="Stop" title="Stop">⏹</button>
+      <div class="audiofeed-progress"><div class="audiofeed-progress-bar"></div></div>
+      <div class="audiofeed-text" aria-live="polite"></div>
+      <div class="audiofeed-controls">
+        <button class="audiofeed-rewind" aria-label="Previous sentence" title="Previous sentence (←)">⏮</button>
+        <button class="audiofeed-play" aria-label="Play or pause" title="Play / Pause (Space)">▶</button>
+        <button class="audiofeed-forward" aria-label="Next sentence" title="Next sentence (→)">⏭</button>
+        <button class="audiofeed-stop" aria-label="Stop" title="Stop">⏹</button>
       </div>
-      <div class="x-reader-settings">
-        <label class="x-reader-row">
+      <div class="audiofeed-settings">
+        <label class="audiofeed-row">
           <span>Speed</span>
-          <input type="range" class="x-reader-rate" min="0.5" max="2.0" step="0.1" />
-          <span class="x-reader-rate-value"></span>
+          <input type="range" class="audiofeed-rate" min="0.5" max="2.0" step="0.1" />
+          <span class="audiofeed-rate-value"></span>
         </label>
-        <label class="x-reader-row">
+        <label class="audiofeed-row">
           <span>Voice</span>
-          <select class="x-reader-voice"></select>
+          <select class="audiofeed-voice"></select>
         </label>
       </div>
     `;
@@ -127,23 +127,23 @@
   }
 
   function bindPanelEvents() {
-    panel.querySelector('.x-reader-close').addEventListener('click', closePanel);
-    panel.querySelector('.x-reader-stop').addEventListener('click', () => reader.stop());
-    panel.querySelector('.x-reader-play').addEventListener('click', () => reader.togglePlayPause());
-    panel.querySelector('.x-reader-rewind').addEventListener('click', () => reader.skipBackward());
-    panel.querySelector('.x-reader-forward').addEventListener('click', () => reader.skipForward());
+    panel.querySelector('.audiofeed-close').addEventListener('click', closePanel);
+    panel.querySelector('.audiofeed-stop').addEventListener('click', () => reader.stop());
+    panel.querySelector('.audiofeed-play').addEventListener('click', () => reader.togglePlayPause());
+    panel.querySelector('.audiofeed-rewind').addEventListener('click', () => reader.skipBackward());
+    panel.querySelector('.audiofeed-forward').addEventListener('click', () => reader.skipForward());
 
-    const rate = panel.querySelector('.x-reader-rate');
+    const rate = panel.querySelector('.audiofeed-rate');
     rate.value = String(settings.rate);
-    panel.querySelector('.x-reader-rate-value').textContent = `${settings.rate.toFixed(1)}x`;
+    panel.querySelector('.audiofeed-rate-value').textContent = `${settings.rate.toFixed(1)}x`;
     rate.addEventListener('input', (e) => {
       const val = parseFloat(e.target.value);
       reader.setRate(val);
       saveSettings({ rate: val });
-      panel.querySelector('.x-reader-rate-value').textContent = `${val.toFixed(1)}x`;
+      panel.querySelector('.audiofeed-rate-value').textContent = `${val.toFixed(1)}x`;
     });
 
-    const voice = panel.querySelector('.x-reader-voice');
+    const voice = panel.querySelector('.audiofeed-voice');
     voice.addEventListener('change', (e) => {
       const uri = e.target.value || null;
       reader.setVoice(uri);
@@ -155,7 +155,7 @@
 
   function bindReaderEvents() {
     reader.on('state', (state) => {
-      const playBtn = panel?.querySelector('.x-reader-play');
+      const playBtn = panel?.querySelector('.audiofeed-play');
       if (playBtn) playBtn.textContent = state === 'playing' ? '❚❚' : '▶';
       if (state === 'ended') updateProgress(1);
     });
@@ -174,7 +174,7 @@
 
   async function populateVoices() {
     const voices = await TtsReader.loadVoices();
-    const select = panel.querySelector('.x-reader-voice');
+    const select = panel.querySelector('.audiofeed-voice');
     select.innerHTML = '';
 
     const defaultOpt = document.createElement('option');
@@ -205,22 +205,22 @@
   }
 
   function renderTextDisplay() {
-    const textDiv = panel.querySelector('.x-reader-text');
+    const textDiv = panel.querySelector('.audiofeed-text');
     const current = reader.currentIndex;
     textDiv.innerHTML = reader.sentences
       .map((sentence, i) => {
         const cls = i === current ? 'current' : '';
-        const id = i === current ? 'id="x-reader-current"' : '';
+        const id = i === current ? 'id="audiofeed-current"' : '';
         return `<span class="${cls}" ${id}>${escapeHtml(sentence)}</span>`;
       })
       .join(' ');
-    const active = textDiv.querySelector('#x-reader-current');
+    const active = textDiv.querySelector('#audiofeed-current');
     if (active) active.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
   function highlightWord(charIndex, charLength) {
     if (!charLength) return;
-    const active = panel?.querySelector('#x-reader-current');
+    const active = panel?.querySelector('#audiofeed-current');
     if (!active) return;
     const sentence = reader.sentences[reader.currentIndex] || '';
     const before = escapeHtml(sentence.slice(0, charIndex));
@@ -230,7 +230,7 @@
   }
 
   function updateProgress(fraction) {
-    const bar = panel?.querySelector('.x-reader-progress-bar');
+    const bar = panel?.querySelector('.audiofeed-progress-bar');
     if (bar) bar.style.width = `${Math.round(fraction * 100)}%`;
   }
 
@@ -279,7 +279,7 @@
     observer.observe(document.body, { childList: true, subtree: true });
 
     injectButtons();
-    console.log('[X Reader] initialized');
+    console.log('[audiofeed] initialized');
   }
 
   loadSettings().then(init);

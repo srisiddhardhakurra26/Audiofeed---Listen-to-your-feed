@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "X Article Reader",
+  "name": "audiofeed",
   "version": "1.1.0",
-  "description": "Listen to X posts and articles like an audiobook",
+  "description": "listen to your posts",
   "permissions": [
     "storage"
   ],

@@ -1,16 +1,20 @@
-# 🎧 X Article Reader
+# 🎧 audiofeed
 
-A Chrome extension that lets you listen to X (Twitter) posts and articles like audiobooks using natural text-to-speech.
+**listen to your posts** — a Chrome extension that reads your social feeds aloud using natural text-to-speech.
+
+Currently supports X (Twitter). Designed to extend to LinkedIn, Facebook, Reddit, and other feeds.
 
 ## Features
 
-- 🎧 **Listen button on every post** - Click the headphone icon to start listening
-- ▶️ **Full playback controls** - Play, pause, skip forward/backward
-- 📖 **Visual highlighting** - Follow along as each sentence is read
-- 🎚️ **Adjustable speed** - Control reading speed from 0.5x to 2.0x
-- 💾 **Progress tracking** - See your progress through the text
-- 🎨 **Clean UI** - Floating control panel that doesn't get in the way
-- 🌙 **Dark mode support** - Automatically adapts to your system theme
+- 🎧 **Listen button on every post** — click the headphone icon to start listening
+- ▶️ **Full playback controls** — play, pause, skip forward/backward, stop
+- 📖 **Sentence + word highlighting** — follow along as each word is read
+- 🎚️ **Adjustable speed** — 0.5x to 2.0x, persisted across sessions
+- 🗣️ **Voice picker** — choose from any system voice; English voices listed first
+- ⌨️ **Keyboard shortcuts** — `Space` play/pause, `←`/`→` skip, `Esc` close
+- 🧠 **Smart text handling** — URLs collapsed to "link", @mentions and #hashtags spoken naturally, abbreviations protected from splitting
+- 💾 **Persistent settings** — voice and speed remembered via `chrome.storage`
+- 🌙 **Dark mode** — adapts to system theme
 
 ## Installation
 
@@ -64,13 +68,7 @@ If you create a `.crx` file, you can drag and drop it onto `chrome://extensions/
 
 ## Voice Quality
 
-This extension uses your browser's built-in voices:
-
-- **macOS**: High-quality voices (Samantha, Alex, etc.)
-- **Windows**: Decent voices (Microsoft David, Zira, etc.)
-- **Linux**: Varies by system
-
-To change voices, go to your system's speech settings.
+This extension uses your browser's built-in voices. Pick one in the reader panel or from the extension popup. macOS offers the highest-quality voices (Samantha, Alex, etc.); Windows ships several Microsoft voices; Linux varies.
 
 ## Limitations
 
@@ -82,11 +80,9 @@ To change voices, go to your system's speech settings.
 ## Future Enhancements
 
 Possible additions:
-- Premium TTS (ElevenLabs integration)
-- Save reading position
+- Premium TTS (ElevenLabs / OpenAI integration)
+- Save reading position across reloads
 - Read entire threads
-- Keyboard shortcuts
-- Custom voice selection in-app
 - Reading queue
 
 ## Troubleshooting
@@ -102,8 +98,7 @@ Possible additions:
 - Try disabling and re-enabling the extension
 
 **Speech stops randomly?**
-- This can happen with very long texts
-- Try adjusting speed or clicking forward to resume
+- Chrome's Web Speech API has a known ~15s stall bug — this extension already works around it via a periodic pause/resume ping. If you still see stalls, try a different voice (some system voices are more stable than others).
 
 ## Privacy
 
