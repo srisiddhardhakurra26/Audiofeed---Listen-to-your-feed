@@ -1,57 +1,143 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
+  <title>X Article Reader</title>
   <style>
+    :root {
+      --bg: #ffffff;
+      --fg: #0f1419;
+      --muted: #536471;
+      --border: #e1e8ed;
+      --accent: #1d9bf0;
+      --soft: #f7f9f9;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #15202b;
+        --fg: #e7e9ea;
+        --muted: #8b98a5;
+        --border: #38444d;
+        --soft: #1e2c39;
+      }
+    }
+    * { box-sizing: border-box; }
     body {
-      width: 300px;
-      padding: 20px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      width: 320px;
       margin: 0;
+      padding: 18px;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
-    h2 {
-      margin: 0 0 16px 0;
-      font-size: 18px;
-      color: #0f1419;
+    h1 {
+      margin: 0 0 4px;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
-    p {
-      color: #536471;
-      font-size: 14px;
-      line-height: 1.5;
-      margin: 0 0 12px 0;
-    }
-    .instructions {
-      background: #f7f9f9;
-      padding: 12px;
-      border-radius: 8px;
-      font-size: 13px;
-      color: #0f1419;
-    }
-    .instructions li {
-      margin-bottom: 8px;
-    }
-    .version {
-      text-align: center;
-      color: #8b98a5;
+    .subtitle {
+      margin: 0 0 16px;
       font-size: 12px;
-      margin-top: 16px;
+      color: var(--muted);
     }
+    .field {
+      margin-bottom: 14px;
+    }
+    label.row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 500;
+      margin-bottom: 6px;
+      color: var(--muted);
+    }
+    label.row .value {
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+    select {
+      width: 100%;
+      padding: 7px 8px;
+      background: var(--soft);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--fg);
+      font-size: 13px;
+    }
+    .shortcuts {
+      background: var(--soft);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+    .shortcuts strong {
+      color: var(--fg);
+      display: block;
+      margin-bottom: 6px;
+      font-size: 12px;
+    }
+    .shortcuts kbd {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .shortcuts div {
+      display: flex;
+      justify-content: space-between;
+      padding: 2px 0;
+    }
+    .footer {
+      margin-top: 14px;
+      text-align: center;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .status {
+      font-size: 12px;
+      color: var(--accent);
+      opacity: 0;
+      transition: opacity 0.2s;
+      margin-left: 6px;
+    }
+    .status.show { opacity: 1; }
   </style>
 </head>
 <body>
-  <h2>🎧 X Article Reader</h2>
-  <p>Listen to X posts like audiobooks!</p>
-  
-  <div class="instructions">
-    <strong>How to use:</strong>
-    <ol>
-      <li>Look for the 🎧 button on any post</li>
-      <li>Click it to start listening</li>
-      <li>Control playback with the floating panel</li>
-      <li>Adjust speed with the slider</li>
-    </ol>
+  <h1>🎧 X Article Reader <span class="status" id="status"></span></h1>
+  <p class="subtitle">Open <a href="https://x.com" target="_blank" style="color: var(--accent);">x.com</a> and tap 🎧 on any post.</p>
+
+  <div class="field">
+    <label class="row" for="rate">Default speed <span class="value" id="rate-val">1.0x</span></label>
+    <input type="range" id="rate" min="0.5" max="2.0" step="0.1" value="1.0">
   </div>
-  
-  <div class="version">v1.0.0</div>
+
+  <div class="field">
+    <label class="row" for="voice">Default voice</label>
+    <select id="voice"><option value="">Loading…</option></select>
+  </div>
+
+  <div class="shortcuts">
+    <strong>Keyboard shortcuts</strong>
+    <div><span>Play / Pause</span><kbd>Space</kbd></div>
+    <div><span>Skip forward</span><kbd>→</kbd></div>
+    <div><span>Skip backward</span><kbd>←</kbd></div>
+    <div><span>Close player</span><kbd>Esc</kbd></div>
+  </div>
+
+  <div class="footer">v1.1.0</div>
+
+  <script src="popup.js"></script>
 </body>
 </html>

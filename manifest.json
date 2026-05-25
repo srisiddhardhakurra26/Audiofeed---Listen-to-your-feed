@@ -1,16 +1,15 @@
 {
   "manifest_version": 3,
   "name": "X Article Reader",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Listen to X posts and articles like an audiobook",
   "permissions": [
-    "storage",
-    "activeTab"
+    "storage"
   ],
   "content_scripts": [
     {
       "matches": ["https://twitter.com/*", "https://x.com/*"],
-      "js": ["content.js"],
+      "js": ["engine.js", "content.js"],
       "css": ["reader.css"],
       "run_at": "document_end"
     }

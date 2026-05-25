@@ -1,316 +1,286 @@
-// X Article Reader - Content Script
-// Injects reader controls into X posts
+// X Article Reader — content script
+// X-specific DOM injection. Defers all TTS state to TtsReader (engine.js).
 
-class XArticleReader {
-  constructor() {
-    this.synth = window.speechSynthesis;
-    this.utterance = null;
-    this.isPlaying = false;
-    this.isPaused = false;
-    this.currentText = '';
-    this.sentences = [];
-    this.currentSentenceIndex = 0;
-    this.rate = 1.0;
-    this.panel = null;
-    
-    // Load saved settings
-    chrome.storage.local.get(['rate', 'voice'], (data) => {
-      if (data.rate) this.rate = data.rate;
+(function () {
+  const TWEET_SELECTOR = 'article[data-testid="tweet"]';
+  const TWEET_TEXT_SELECTOR = '[data-testid="tweetText"]';
+  const ACTION_BAR_SELECTOR = '[role="group"]';
+  const BUTTON_CLASS = 'x-reader-btn';
+  const PANEL_CLASS = 'x-reader-panel';
+
+  let reader = null;
+  let panel = null;
+  let settings = { rate: 1.0, voiceURI: null };
+
+  function loadSettings() {
+    return new Promise((resolve) => {
+      chrome.storage.local.get(['rate', 'voiceURI'], (data) => {
+        if (typeof data.rate === 'number') settings.rate = data.rate;
+        if (typeof data.voiceURI === 'string') settings.voiceURI = data.voiceURI;
+        resolve();
+      });
     });
   }
 
-  init() {
-    // Add reader buttons to posts
-    this.observePosts();
-    console.log('[X Reader] Initialized');
+  function saveSettings(patch) {
+    Object.assign(settings, patch);
+    chrome.storage.local.set(patch);
   }
 
-  observePosts() {
-    // Watch for new posts being loaded
-    const observer = new MutationObserver(() => {
-      this.addReaderButtons();
-    });
-
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true
-    });
-
-    // Initial scan
-    this.addReaderButtons();
+  function debounce(fn, ms) {
+    let id = null;
+    return (...args) => {
+      clearTimeout(id);
+      id = setTimeout(() => fn(...args), ms);
+    };
   }
 
-  addReaderButtons() {
-    // Find all articles/posts without a reader button
-    const articles = document.querySelectorAll('article[data-testid="tweet"]');
-    
-    articles.forEach(article => {
-      if (article.querySelector('.x-reader-btn')) return; // Already has button
-      
-      const actionBar = article.querySelector('[role="group"]');
-      if (!actionBar) return;
-      
-      // Create reader button
+  function injectButtons() {
+    const articles = document.querySelectorAll(TWEET_SELECTOR);
+    for (const article of articles) {
+      if (article.querySelector(`.${BUTTON_CLASS}`)) continue;
+      const actionBar = article.querySelector(ACTION_BAR_SELECTOR);
+      if (!actionBar) continue;
+
       const btn = document.createElement('button');
-      btn.className = 'x-reader-btn';
-      btn.innerHTML = '🎧';
+      btn.className = BUTTON_CLASS;
+      btn.type = 'button';
+      btn.setAttribute('aria-label', 'Listen to this post');
       btn.title = 'Listen to this post';
-      btn.style.cssText = `
-        background: none;
-        border: none;
-        color: rgb(113, 118, 123);
-        cursor: pointer;
-        font-size: 18px;
-        padding: 8px;
-        margin: 0 4px;
-        border-radius: 50%;
-        transition: background-color 0.2s;
-      `;
-      
-      btn.onmouseover = () => {
-        btn.style.backgroundColor = 'rgba(29, 155, 240, 0.1)';
-        btn.style.color = 'rgb(29, 155, 240)';
-      };
-      btn.onmouseout = () => {
-        btn.style.backgroundColor = 'transparent';
-        btn.style.color = 'rgb(113, 118, 123)';
-      };
-      
-      btn.onclick = (e) => {
+      btn.textContent = '🎧';
+
+      btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        this.readArticle(article);
-      };
-      
+        readArticle(article);
+      });
+
       actionBar.appendChild(btn);
-    });
+    }
   }
 
-  readArticle(article) {
-    // Extract text from the post
-    const textElements = article.querySelectorAll('[data-testid="tweetText"]');
+  function extractText(article) {
+    const els = article.querySelectorAll(TWEET_TEXT_SELECTOR);
     let text = '';
-    
-    textElements.forEach(el => {
-      text += el.innerText + '\n';
+    els.forEach((el) => {
+      text += el.innerText.trim() + '\n';
     });
-    
-    if (!text.trim()) {
-      alert('No text found to read');
+    return text.trim();
+  }
+
+  async function readArticle(article) {
+    const text = extractText(article);
+    if (!text) {
+      flash('No text found in this post');
       return;
     }
-    
-    this.currentText = text.trim();
-    this.sentences = this.splitIntoSentences(this.currentText);
-    this.currentSentenceIndex = 0;
-    
-    // Show control panel
-    this.showControlPanel(article);
-    
-    // Start reading
-    this.play();
+
+    if (!reader) reader = new TtsReader({ rate: settings.rate, voiceURI: settings.voiceURI });
+    reader.load(text);
+    await ensurePanel();
+    reader.play();
   }
 
-  splitIntoSentences(text) {
-    // Simple sentence splitter
-    return text.match(/[^\.!\?]+[\.!\?]+/g) || [text];
+  function flash(message) {
+    const note = document.createElement('div');
+    note.className = 'x-reader-toast';
+    note.textContent = message;
+    document.body.appendChild(note);
+    setTimeout(() => note.remove(), 2500);
   }
 
-  showControlPanel(article) {
-    // Remove existing panel
-    if (this.panel) {
-      this.panel.remove();
-    }
-    
-    // Create floating control panel
-    this.panel = document.createElement('div');
-    this.panel.className = 'x-reader-panel';
-    this.panel.innerHTML = `
+  async function ensurePanel() {
+    if (panel) return;
+
+    panel = document.createElement('div');
+    panel.className = PANEL_CLASS;
+    panel.innerHTML = `
       <div class="x-reader-header">
-        <span>🎧 Article Reader</span>
-        <button class="x-reader-close">✕</button>
+        <span class="x-reader-title">🎧 Listening</span>
+        <button class="x-reader-close" aria-label="Close">✕</button>
       </div>
-      <div class="x-reader-progress">
-        <div class="x-reader-progress-bar"></div>
-      </div>
-      <div class="x-reader-text"></div>
+      <div class="x-reader-progress"><div class="x-reader-progress-bar"></div></div>
+      <div class="x-reader-text" aria-live="polite"></div>
       <div class="x-reader-controls">
-        <button class="x-reader-rewind" title="Back 10s">⏪</button>
-        <button class="x-reader-play" title="Play/Pause">▶️</button>
-        <button class="x-reader-forward" title="Forward 10s">⏩</button>
-        <button class="x-reader-stop" title="Stop">⏹️</button>
+        <button class="x-reader-rewind" aria-label="Previous sentence" title="Previous sentence (←)">⏮</button>
+        <button class="x-reader-play" aria-label="Play or pause" title="Play / Pause (Space)">▶</button>
+        <button class="x-reader-forward" aria-label="Next sentence" title="Next sentence (→)">⏭</button>
+        <button class="x-reader-stop" aria-label="Stop" title="Stop">⏹</button>
       </div>
-      <div class="x-reader-speed">
-        <label>Speed: <span class="speed-value">${this.rate}x</span></label>
-        <input type="range" class="speed-slider" min="0.5" max="2.0" step="0.1" value="${this.rate}">
+      <div class="x-reader-settings">
+        <label class="x-reader-row">
+          <span>Speed</span>
+          <input type="range" class="x-reader-rate" min="0.5" max="2.0" step="0.1" />
+          <span class="x-reader-rate-value"></span>
+        </label>
+        <label class="x-reader-row">
+          <span>Voice</span>
+          <select class="x-reader-voice"></select>
+        </label>
       </div>
     `;
-    
-    document.body.appendChild(this.panel);
-    
-    // Event listeners
-    this.panel.querySelector('.x-reader-close').onclick = () => this.closePanel();
-    this.panel.querySelector('.x-reader-play').onclick = () => this.togglePlayPause();
-    this.panel.querySelector('.x-reader-stop').onclick = () => this.stop();
-    this.panel.querySelector('.x-reader-rewind').onclick = () => this.skipBackward();
-    this.panel.querySelector('.x-reader-forward').onclick = () => this.skipForward();
-    
-    const speedSlider = this.panel.querySelector('.speed-slider');
-    speedSlider.oninput = (e) => {
-      this.rate = parseFloat(e.target.value);
-      this.panel.querySelector('.speed-value').textContent = this.rate + 'x';
-      chrome.storage.local.set({ rate: this.rate });
-      if (this.utterance) {
-        this.utterance.rate = this.rate;
-      }
-    };
-    
-    // Update text display
-    this.updateTextDisplay();
+    document.body.appendChild(panel);
+    bindPanelEvents();
+    bindReaderEvents();
+    await populateVoices();
+    syncPanel();
   }
 
-  closePanel() {
-    this.stop();
-    if (this.panel) {
-      this.panel.remove();
-      this.panel = null;
+  function bindPanelEvents() {
+    panel.querySelector('.x-reader-close').addEventListener('click', closePanel);
+    panel.querySelector('.x-reader-stop').addEventListener('click', () => reader.stop());
+    panel.querySelector('.x-reader-play').addEventListener('click', () => reader.togglePlayPause());
+    panel.querySelector('.x-reader-rewind').addEventListener('click', () => reader.skipBackward());
+    panel.querySelector('.x-reader-forward').addEventListener('click', () => reader.skipForward());
+
+    const rate = panel.querySelector('.x-reader-rate');
+    rate.value = String(settings.rate);
+    panel.querySelector('.x-reader-rate-value').textContent = `${settings.rate.toFixed(1)}x`;
+    rate.addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value);
+      reader.setRate(val);
+      saveSettings({ rate: val });
+      panel.querySelector('.x-reader-rate-value').textContent = `${val.toFixed(1)}x`;
+    });
+
+    const voice = panel.querySelector('.x-reader-voice');
+    voice.addEventListener('change', (e) => {
+      const uri = e.target.value || null;
+      reader.setVoice(uri);
+      saveSettings({ voiceURI: uri });
+    });
+
+    document.addEventListener('keydown', handleShortcut);
+  }
+
+  function bindReaderEvents() {
+    reader.on('state', (state) => {
+      const playBtn = panel?.querySelector('.x-reader-play');
+      if (playBtn) playBtn.textContent = state === 'playing' ? '❚❚' : '▶';
+      if (state === 'ended') updateProgress(1);
+    });
+    reader.on('sentence', () => {
+      renderTextDisplay();
+      updateProgress(reader.getProgress());
+    });
+    reader.on('word', ({ charIndex, charLength }) => {
+      highlightWord(charIndex, charLength);
+    });
+    reader.on('loaded', () => {
+      renderTextDisplay();
+      updateProgress(0);
+    });
+  }
+
+  async function populateVoices() {
+    const voices = await TtsReader.loadVoices();
+    const select = panel.querySelector('.x-reader-voice');
+    select.innerHTML = '';
+
+    const defaultOpt = document.createElement('option');
+    defaultOpt.value = '';
+    defaultOpt.textContent = 'Default';
+    select.appendChild(defaultOpt);
+
+    const sorted = [...voices].sort((a, b) => {
+      const aEn = a.lang.startsWith('en') ? 0 : 1;
+      const bEn = b.lang.startsWith('en') ? 0 : 1;
+      if (aEn !== bEn) return aEn - bEn;
+      return a.name.localeCompare(b.name);
+    });
+
+    for (const v of sorted) {
+      const opt = document.createElement('option');
+      opt.value = v.voiceURI;
+      opt.textContent = `${v.name} (${v.lang})`;
+      select.appendChild(opt);
+    }
+
+    if (settings.voiceURI) select.value = settings.voiceURI;
+  }
+
+  function syncPanel() {
+    renderTextDisplay();
+    updateProgress(reader.getProgress());
+  }
+
+  function renderTextDisplay() {
+    const textDiv = panel.querySelector('.x-reader-text');
+    const current = reader.currentIndex;
+    textDiv.innerHTML = reader.sentences
+      .map((sentence, i) => {
+        const cls = i === current ? 'current' : '';
+        const id = i === current ? 'id="x-reader-current"' : '';
+        return `<span class="${cls}" ${id}>${escapeHtml(sentence)}</span>`;
+      })
+      .join(' ');
+    const active = textDiv.querySelector('#x-reader-current');
+    if (active) active.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  function highlightWord(charIndex, charLength) {
+    if (!charLength) return;
+    const active = panel?.querySelector('#x-reader-current');
+    if (!active) return;
+    const sentence = reader.sentences[reader.currentIndex] || '';
+    const before = escapeHtml(sentence.slice(0, charIndex));
+    const word = escapeHtml(sentence.slice(charIndex, charIndex + charLength));
+    const after = escapeHtml(sentence.slice(charIndex + charLength));
+    active.innerHTML = `${before}<mark>${word}</mark>${after}`;
+  }
+
+  function updateProgress(fraction) {
+    const bar = panel?.querySelector('.x-reader-progress-bar');
+    if (bar) bar.style.width = `${Math.round(fraction * 100)}%`;
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function handleShortcut(e) {
+    if (!panel) return;
+    const target = e.target;
+    const tag = target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || target?.isContentEditable) return;
+
+    switch (e.key) {
+      case ' ':
+        e.preventDefault();
+        reader.togglePlayPause();
+        break;
+      case 'ArrowRight':
+        e.preventDefault();
+        reader.skipForward();
+        break;
+      case 'ArrowLeft':
+        e.preventDefault();
+        reader.skipBackward();
+        break;
+      case 'Escape':
+        e.preventDefault();
+        closePanel();
+        break;
     }
   }
 
-  play() {
-    if (this.isPaused) {
-      this.synth.resume();
-      this.isPaused = false;
-      this.isPlaying = true;
-      this.updatePlayButton('⏸️');
-      return;
+  function closePanel() {
+    if (reader) reader.stop();
+    if (panel) {
+      panel.remove();
+      panel = null;
     }
-    
-    if (this.currentSentenceIndex >= this.sentences.length) {
-      this.currentSentenceIndex = 0;
-    }
-    
-    this.speakCurrentSentence();
+    document.removeEventListener('keydown', handleShortcut);
   }
 
-  speakCurrentSentence() {
-    if (this.currentSentenceIndex >= this.sentences.length) {
-      this.stop();
-      return;
-    }
-    
-    const sentence = this.sentences[this.currentSentenceIndex];
-    
-    this.utterance = new SpeechSynthesisUtterance(sentence);
-    this.utterance.rate = this.rate;
-    
-    this.utterance.onstart = () => {
-      this.isPlaying = true;
-      this.updatePlayButton('⏸️');
-      this.highlightCurrentSentence();
-    };
-    
-    this.utterance.onend = () => {
-      this.currentSentenceIndex++;
-      this.updateProgress();
-      
-      if (this.currentSentenceIndex < this.sentences.length) {
-        this.speakCurrentSentence();
-      } else {
-        this.stop();
-      }
-    };
-    
-    this.utterance.onerror = (e) => {
-      console.error('[X Reader] Speech error:', e);
-    };
-    
-    this.synth.speak(this.utterance);
-    this.updateProgress();
+  function init() {
+    const debouncedInject = debounce(injectButtons, 150);
+    const observer = new MutationObserver(debouncedInject);
+    observer.observe(document.body, { childList: true, subtree: true });
+
+    injectButtons();
+    console.log('[X Reader] initialized');
   }
 
-  pause() {
-    this.synth.pause();
-    this.isPaused = true;
-    this.isPlaying = false;
-    this.updatePlayButton('▶️');
-  }
-
-  togglePlayPause() {
-    if (this.isPlaying) {
-      this.pause();
-    } else {
-      this.play();
-    }
-  }
-
-  stop() {
-    this.synth.cancel();
-    this.isPlaying = false;
-    this.isPaused = false;
-    this.currentSentenceIndex = 0;
-    this.updatePlayButton('▶️');
-    this.updateProgress();
-  }
-
-  skipForward() {
-    this.synth.cancel();
-    this.currentSentenceIndex = Math.min(
-      this.currentSentenceIndex + 1,
-      this.sentences.length - 1
-    );
-    if (this.isPlaying || this.isPaused) {
-      this.isPaused = false;
-      this.play();
-    }
-    this.updateTextDisplay();
-  }
-
-  skipBackward() {
-    this.synth.cancel();
-    this.currentSentenceIndex = Math.max(this.currentSentenceIndex - 1, 0);
-    if (this.isPlaying || this.isPaused) {
-      this.isPaused = false;
-      this.play();
-    }
-    this.updateTextDisplay();
-  }
-
-  updatePlayButton(icon) {
-    if (this.panel) {
-      this.panel.querySelector('.x-reader-play').textContent = icon;
-    }
-  }
-
-  updateProgress() {
-    if (!this.panel) return;
-    
-    const progress = (this.currentSentenceIndex / this.sentences.length) * 100;
-    this.panel.querySelector('.x-reader-progress-bar').style.width = progress + '%';
-  }
-
-  updateTextDisplay() {
-    if (!this.panel) return;
-    
-    const textDiv = this.panel.querySelector('.x-reader-text');
-    textDiv.innerHTML = this.sentences.map((sentence, i) => {
-      const className = i === this.currentSentenceIndex ? 'current' : '';
-      return `<span class="${className}">${sentence}</span>`;
-    }).join(' ');
-  }
-
-  highlightCurrentSentence() {
-    this.updateTextDisplay();
-  }
-}
-
-// Initialize when page loads
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => {
-    const reader = new XArticleReader();
-    reader.init();
-  });
-} else {
-  const reader = new XArticleReader();
-  reader.init();
-}
+  loadSettings().then(init);
+})();
