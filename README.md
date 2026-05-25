@@ -19,7 +19,7 @@ A Chrome extension that lets you listen to X (Twitter) posts and articles like a
 1. Open Chrome and go to `chrome://extensions/`
 2. Enable **Developer mode** (toggle in top-right corner)
 3. Click **Load unpacked**
-4. Navigate to this folder: `/Users/srisiddhardhakurra/.openclaw/workspace/x-reader-extension`
+4. Navigate to this folder (wherever you cloned it)
 5. Click **Select**
 6. The extension is now installed!
 
